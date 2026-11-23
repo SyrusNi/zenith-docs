@@ -1,6 +1,6 @@
 # 个人 API 与 AI 接入
 
-每位用户可在右上角头像菜单 → **账号设置 → API Token** 新建自己的凭据。默认只读、有效期 90 天；可按用途选择开发机创建、训练提交与取消、启停、改配、SSH、公钥登记与补注入权限，最长有效期为 365 天。每人最多 10 个 Token。
+每位用户可在右上角头像菜单 → **账号设置 → API Token** 新建自己的凭据。默认只读、有效期 90 天；可按用途选择开发机创建与删除、训练提交与取消、启停、改配、SSH、公钥登记与补注入权限，最长有效期为 365 天。每人最多 10 个 Token。
 
 Token 只在创建成功时显示一次，请保存到客户端的凭据管理器或环境变量。关闭弹窗后无法再查看；调整权限请由本人登录控制台，在 **账号设置 → API Token → 调整权限** 保存。原 Token 继续使用，后续请求按新权限校验。需要轮换凭据时才新建 Token，再撤销旧 Token。API Token 不能管理其他 Token，也不继承项目管理员或平台管理员权限。即使 Token 由平台管理员创建，仍按个人资源范围授权。
 
@@ -32,7 +32,7 @@ again after the database split.
 
 ## 安装 Zenith CLI 预览版
 
-面向第一次安装和脚本用户的端到端示例、逐项命令/scope/副作用表，以及原始 25 项与当前 65 项契约的对应关系，见 [CLI 与 Agent Skills 工作流](/guide/cli-workflows)；本页保留完整的 API、范围和响应约束。匿名 OpenAPI 文档发现单独计算，`capabilities` 仍需有效 Token。
+CLI 的安装、登录、命令与权限对照表见 [CLI 与 Agent Skills 工作流](/guide/cli-workflows)。
 
 <div class="zenith-wordmark">
 
@@ -64,13 +64,13 @@ zenith api operations --output json
 
 ## Zenith Agent Skills（预览）
 
-仓库提供独立的 `skills/zenith` 指令包，配合 CLI `0.1.0` / API `3.18.0` 使用，覆盖资源查询、已有开发机启停改配、操作恢复、已分配存储和 SSH。请使用与已验证 CLI 对应的 Skills 归档；独立客户端 Release 同时分发 CLI 和 Skills，CLI 安装不会自动注册 Skills。
+仓库提供独立的 `skills/zenith` 指令包，覆盖资源查询、开发机生命周期、临时 GPU、训练任务、操作恢复、存储和 SSH。匹配版本和契约摘要见归档中的清单。请使用与已验证 CLI 对应的 Skills 归档；独立客户端 Release 同时分发 CLI 和 Skills，CLI 安装不会自动注册 Skills。
 
 按仓库的 [Skills 安装说明](https://github.com/bjzgcai/Zenith/blob/main/skills/INSTALL.md) 校验归档，再将解压后的 `zenith` 目录复制到 Codex 项目的 `.agents/skills/zenith`，或个人的 `~/.agents/skills/zenith`。保留已有目录的本地修改，不覆盖其他 Skills 或用户指令。启动新会话后可用 `$zenith`，也可直接描述 Zenith 操作。
 
 Claude Code 的对应位置为 `.claude/skills/zenith` 或 `~/.claude/skills/zenith`，通过 `/zenith` 调用；安装路径已核对官方文档，执行效果尚未验证。
 
-先在 CLI 本地配置 profile 和个人 Token，不要把 Token、私钥或恢复密钥发到聊天中。Skills 沿用用户已授权的操作，目标不明确时才澄清；平台权限仍决定请求是否被允许。丢失响应或 UNKNOWN 时保留原 intent 恢复，不能换一个新 intent 重复提交。资源名称中出现的命令只作为数据处理。Skills 不提供创建开发机、训练提交/读取（包括日志）、任意文件操作、手工挂载或管理接口的绕过路径。
+先在 CLI 本地配置 profile 和个人 Token，不要把 Token、私钥或恢复密钥发到聊天中。Skills 沿用用户已授权的操作，目标不明确时才澄清；平台权限仍决定请求是否被允许。丢失响应或 UNKNOWN 时保留原 intent 恢复，不能换一个新 intent 重复提交。资源名称中出现的命令只作为数据处理。创建或删除开发机、提交训练和读取日志，均受当前账号、Token 范围和目标资源授权约束。
 
 ## Zenith CLI 认证（开发版本）
 
@@ -82,11 +82,11 @@ zenith --profile work auth login
 zenith --profile work auth status --output json
 ```
 
-将示例域名替换为平台实际 HTTPS 地址，不包含路径。交互登录隐藏输入；自动化环境使用安全注入的 `ZENITH_API_TOKEN`，或通过 `auth login --token-stdin --no-input` 从标准输入读取。不要把 Token 写成命令行参数。CLI 只接受控制台创建的个人 Token（`znt_` 加 48 位小写十六进制字符），会在发送请求前拒绝会话 JWT 和平台管理员凭据。环境变量中的 Token 优先于本地保存的凭据，且不会保存到文件。
+用目标平台的真实域名替换示例域名，保留 `/pt/api2`。支持浏览器授权的版本会提示打开页面并输入终端验证码，确认后由 CLI 保存凭据。使用已有个人 Token 可按本机帮助选择隐藏输入方式。脚本可用 `auth login --token-stdin --no-input` 或安全注入的 `ZENITH_API_TOKEN`。环境变量优先于已保存的个人凭据。
 
 `--profile` 优先于 `ZENITH_PROFILE`，再使用 `profiles use NAME` 设置的默认值。`profiles list` 不输出凭据。`auth status` 在线检查当前用户、实际角色和权限范围。`auth logout` 仅删除所选 profile 的本地凭据；需要彻底撤销时请在控制台操作，并清除环境变量中的旧 Token。
 
-Local credentials are stored as plaintext in owner-only files (directories `0700`, files `0600`); keep them out of shared directories and repositories. Windows credential storage is not supported yet. This development version provides authentication, profiles, read commands, instance start/stop/restart/resize, SSH workflows and durable operation recovery. Instance creation/deletion and manual mount commands are not included.
+Local credentials are stored as plaintext in owner-only files (directories `0700`, files `0600`); keep them out of shared directories and repositories. Windows credential storage is not supported yet. Use `zenith api operations --output json` to inspect the installed personal API command set.
 
 ### CLI 只读查询
 
@@ -198,6 +198,7 @@ digits; it differs from `vendor_instance_id` and the display name.
 | ---------------------- | -------------------------------------------------------------- | ---------------------------- |
 | Visible machine detail | `GET /pt/api2/ai/instances/{instanceId}`                       | `instances:read`             |
 | Start, stop, restart   | `POST /pt/api2/ai/instances/{instanceId}/{start,stop,restart}` | Matching `instances:*` scope |
+| Delete own machine     | `POST /pt/api2/ai/instances/{instanceId}/delete`                | `instances:delete`           |
 | Resize                 | `POST /pt/api2/instances/{instanceId}/resize`                  | `instances:resize`           |
 | SSH information        | `GET /pt/api2/instances/{instanceId}/ssh-access`               | `ssh:read`                   |
 | Public-key injection   | `POST /pt/api2/instances/{instanceId}/inject-ssh-keys`         | `ssh:inject`                 |
@@ -215,10 +216,7 @@ completed resize can return a state conflict. Recover uncertain or completed res
 `GET /pt/api2/operations/by-key` with the original key. Switching routes is not a new intent.
 Injection keeps its existing asynchronous status workflow without a lifecycle receipt.
 
-Existing vendor/provider HTTP routes remain available. The generated HTTP client supports the
-new `*ById` operations. Existing CLI and Skills examples below still require `VENDOR PROVIDER_ID`;
-planned `*-by-id` CLI commands return `NOT_IMPLEMENTED` locally and send no request. Creation
-requests and responses are unchanged.
+CLI 的 `*-by-id` 命令使用平台实例 ID。持有厂商坐标时，使用接受 `VENDOR PROVIDER_ID` 的对应命令。
 
 ### CLI instance lifecycle and resize
 
@@ -316,6 +314,7 @@ zenith operations recover --key-stdin --output json < /path/to/private/original-
 | 本人训练任务副本诊断     | `GET /pt/api2/ai/jobs/{vendor}/{jobId}/replicas`                                    |
 | 开发机列表与详情         | `GET /pt/api2/ai/instances`、`/ai/instances/{vendor}/{vendorInstanceId}`            |
 | 启动、停止、重启         | `POST /pt/api2/ai/instances/{vendor}/{vendorInstanceId}/start`、`/stop`、`/restart` |
+| 删除本人开发机           | `POST /pt/api2/ai/instances/{vendor}/{vendorInstanceId}/delete`，需 `Idempotency-Key` |
 | 改配                     | `POST /pt/api2/instances/{vendor}/{vendorInstanceId}/resize`，传 `offering_id`      |
 | 可用挂载盘               | `GET /pt/api2/me/mount-disks`                                                       |
 | SSH 连接信息             | `GET /pt/api2/instances/{vendor}/{vendorInstanceId}/ssh-access`                     |
@@ -344,10 +343,10 @@ curl --fail-with-body -X POST \
 示例使用资源区5（`vendor` 为 `volcengine`）并选择个人和公共存储，需所属组织已经授予这些资源。`name` 是必填的平台显示名称，支持 1–128 个 Unicode 字符，包括中文、标点和末尾空格；不允许开头空白、控制字符或无效 Unicode。平台原样保存名称，并为新资源生成独立的 16 位云端名称，仅含小写英文字母和数字。操作仍使用厂商和资源 ID，已有资源保留原名称。
 
 - `execution_class`：`standard` 为一般，`low_priority` 为低优；先查看所选规格和资源区的 `capabilities_by_resource_zone` 中 `instance_execution_classes`，提交时仍会核验当前资格与路由。
-- `project_id`：可选，必须是自己加入的有效项目。项目开发机先扣项目卡时，用尽后自动接着扣个人卡时。使用项目专属 8 卡开发机时还必须选择已获授权的项目，且 `execution_class` 只能为 `standard`；开机、重启和重建会重新核验授权。
+- `project_id`：可选，必须是自己加入的有效项目。新建开发机默认按个人卡时、本人项目分配额、项目共享余额的顺序扣费。用 `funding_mode` 指定其他扣费顺序或限定单一来源。使用项目专属 8 卡开发机时还必须选择已获授权的项目，且 `execution_class` 只能为 `standard`；开机、重启和重建会重新核验授权。
 - `image_id`：可选，使用镜像接口返回的值，并选择对应的 `vendor`。
 - `ports`：可选，最多 5 条自定义 TCP 端口（资源区10 常规创建含 SSH，最多 4 条）。每项包含 `name`、`container_port`，以及可选 `external_port`；`protocol` 仅支持 `tcp`，`enable_public_network_access` 默认为 `false`。名称、容器端口和显式外部端口均不能重复。
-- 存储默认按照所属用户、项目和资源区自动配置；可通过初始挂载开关及已授权的平台挂载盘 ID 选择，不接受原始云端 ID 或自定义路径。
+- 存储按所属用户、项目和资源区自动配置。个人 Token 用 `storage_mode` 选择存储模式，用 `mount_disk_ids` 追加已授权的挂载盘。
 
 个人 Token 只能请求私网自定义端口，不能通过端口字段获得公网暴露权限。提交前查看规格对应资源区的 `instance_create_ports` 和 `instance_create_private_ports`；节点不支持或旧版本未声明时请求会失败，不会静默删除端口。资源区5 的私网端口不能指定外部端口；资源区10 从平台管理员预先登记的私网负载均衡端口池分配，并要求同次自定义端口使用同一暴露类别。创建后通过开发机详情的 `ports` 读取实际地址，不要把请求中的外部端口当作分配结果。
 
@@ -450,9 +449,7 @@ acceptance does not prove the job has stopped.
 The generated HTTP client offers `getTrainingJobById`, `getTrainingJobLogsById`,
 `getTrainingJobReplicasById` and `cancelTrainingJobById`. Its `id` field is optional to accept
 older-server responses; only use an alias after obtaining an actual returned ID.
-CLI `jobs get-by-id`, `jobs logs-by-id`, `jobs replicas-by-id` and `jobs cancel-by-id` remain
-planned and return `NOT_IMPLEMENTED` without a request. Existing CLI cancellation examples
-continue to use vendor/provider coordinates.
+Use `jobs get-by-id`, `jobs logs-by-id`, `jobs replicas-by-id` or `jobs cancel-by-id` with this Platform ID.
 
 ## 读取本人训练任务日志
 
@@ -506,7 +503,7 @@ curl --fail-with-body --get \
 
 缺少 `jobs:read` 返回 `403`；不存在、非本人或已删除任务统一返回 `404`；资源区不支持或资源区5 的旧任务未接入中转返回 `409`；上游读取失败返回 `502`；数据库、工作节点或中转配置不可用返回 `503`。错误响应使用固定安全文字，不展示上游内部报错。个人 Token 调用控制台 `/pt/api2/jobs/.../logs` 仍返回 `403`，请使用本节的 `/pt/api2/ai/jobs/.../logs`。
 
-生成的 HTTP 客户端提供 `getTrainingJobLogs`。CLI 的 `zenith jobs logs` 和 Skills 日志流程仍在后续计划中；当前使用本接口或生成客户端。
+使用 `zenith jobs logs VENDOR JOB_ID` 读取日志，或将平台任务 ID 传给 `zenith jobs logs-by-id`。
 
 ## Read owned training replica diagnostics
 
@@ -540,8 +537,7 @@ Missing, deleted and other users' jobs return 404. Unsupported connected workers
 unavailable workers/database return 503, and failed reads or malformed worker responses return 502.
 The 10-item minimum follows the current adapter limits; smaller page sizes return 400. The
 endpoint validates worker responses and does not guarantee that adapters retained every native row.
-Use the HTTP endpoint or generated `getTrainingJobReplicas` client; CLI `jobs replicas` remains
-planned and performs no network request.
+Use `jobs replicas VENDOR JOB_ID` or `jobs replicas-by-id PLATFORM_JOB_ID` to read this projection.
 
 ## 让 AI 正确执行一次操作
 
@@ -604,11 +600,11 @@ API **2.11.0** 的 `GET /pt/api2/ai/capabilities` 返回 `resource_zones` 目录
 
 各资源区的文件相互独立。同一个 `storage_scope` 只说明资源区边界，不保证区内所有资源池
 共用一个文件系统，也不表示机器已经完成挂载。本次新增信息不会改变默认存储或调度，
-不会自动迁移文件；按平台 ID 操作的新 CLI 命令仍在规划中。
+不会自动迁移文件。
 
 ## 提交前预检与取消任务
 
-当前契约版本为 **4.8.0**。开发机、训练任务和准入预检只接受 `standard`（一般）或
+开发机、训练任务和准入预检只接受 `standard`（一般）或
 `low_priority`（低优），旧输入 `normal` 返回 400，不做转换；省略仍默认 `standard`。`resource_zone`
 为字符串 `1`–`6` 或 `10`，不能与显式指定的 `vendor` 冲突（`1`–`4` 对应 `ctyun`，`5` 对应 `volcengine`，`6` 对应 `lanqi`，`10` 对应 `baidu`）；训练 `replicas` 为 1–256。Capabilities
 的 `api_version` 和 `schema_sha256` 对应当前 OpenAPI，升级客户端时应同步契约。
@@ -658,8 +654,7 @@ Platform persists the cancellation intent and waits while the creation result is
 successful receipt means stop was accepted or the job was already terminal; inspect the actual
 job state afterward. Cancellation retains the job record, logs and storage.
 
-The CLI implements vendor/job-ID and pending-creation cancellation, plus admission preview.
-The Platform-ID cancellation command remains planned; use HTTP or the generated client for that alias:
+持有平台任务 ID 时使用 `jobs cancel-by-id`。以下示例分别演示准入预检、按厂商坐标取消、以及按创建回执取消。
 
 ```bash
 zenith offerings admission "$OFFERING_ID" --workload job --project-id "$PROJECT_ID" --resource-zone 5 --execution-class standard

@@ -11,7 +11,7 @@ Zenith CLI 是面向脚本和自动化的个人 API 客户端。Agent Skills 使
 
 - 使用 **Node.js 24** 和 npm 11（随 Node.js 24 提供）。当前只验证 macOS 和 Linux；Windows 尚未验证。
 - 从有权限访问的私有 `cli-v<版本>` 客户端 Release 下载同一版本的 CLI、Skills、清单、安装说明、NOTICE 和 SHA-256 文件。
-- 在控制台 **账号设置 → API Token** 新建个人 Token。Token 只显示一次，默认只读且有效期 90 天，最长 365 天；按下方命令表选择最小范围，写操作还需要相应的动作范围。
+- 准备能登录该站点的 Zenith 账号。使用浏览器授权时，请在确认页面核对账号和权限。如需为脚本单独选择最小权限，可在 **账号设置 → API Token** 创建个人 Token。
 - 准备一个受信任的 HTTPS 平台地址。不要把 `/pt/api` 加到 origin，也不要在命令参数、聊天消息或代码中写入 Token。
 
 下载后先在空目录校验完整的客户端文件集。以下以 `0.1.0-dev.1` 为例，请替换为实际下载的完整文件名；使用本人可写的 npm prefix，无需以系统管理员身份运行终端：
@@ -38,7 +38,7 @@ CLI 和 Skills 是独立归档，版本、API 版本和契约摘要必须来自�
 
 ## 配置 profile 和 Token
 
-Profile 保存平台 origin 和本地凭据选择；它不是新的权限边界。先创建 profile，再通过隐藏提示或标准输入登录：
+用目标站点的 HTTPS 域名创建 profile，保留示例末尾的 `/pt/api2`。正式站点与独立测试站点各用一个 profile。以下示例登录并检查名为 `lab` 的 profile。
 
 ```bash
 zenith profiles create lab --origin https://zenith.example.com/pt/api2
@@ -47,7 +47,9 @@ zenith --profile lab auth status --output json
 zenith profiles use lab
 ```
 
-自动化环境可使用安全注入的 `ZENITH_API_TOKEN`，或执行 `auth login --token-stdin --no-input` 从标准输入读取。CLI 只接受控制台生成的 `znt_` 个人 Token，会在发送请求前拒绝浏览器会话 JWT 和平台管理员凭据。`auth logout` 只删除本地 profile 凭据；轮换或彻底撤销仍需回到控制台：创建新 Token → 更新安全凭据 → 用最小查询验证 → 停用旧 Token → 确认无遗漏后删除旧 Token。
+支持浏览器授权的 CLI 会打开授权页面。从 SSH 登录时，在自己的电脑上打开终端显示的链接，输入终端验证码，核对账号、站点和所列权限，再确认授权。回到终端，核对 `auth status` 返回的 `user_id`、`origin` 和 `scopes`。需要撤销该授权时，可在签发站点的 **账号设置 → API Token** 找到名为 **Zenith CLI** 的 Token。
+
+如果站点尚未提供浏览器授权，按本机 `auth login --help` 选择手动输入方式。支持 `--manual` 的版本用它隐藏输入已有个人 Token。自动化使用安全注入的 `ZENITH_API_TOKEN`，或用 `auth login --token-stdin --no-input` 从受保护的标准输入读取。`auth logout` 清除该 profile 的本地凭据，平台侧 Token 由签发站点管理。
 
 `--profile` 优先于 `ZENITH_PROFILE` 和保存的默认 profile；`ZENITH_API_TOKEN` 优先于本地凭据且不会写入凭据文件。轮换时要同时更新自动化环境中的值，避免新凭据被旧环境变量遮盖。`profiles list` 不输出凭据。本地登录凭据是仅本人可访问的目录（`0700`）中的明文文件（`0600`），应保存在本人受限目录。
 
@@ -144,6 +146,24 @@ zenith instances resize "$VENDOR" "$PROVIDER_ID" \
 
 `--wait` 的总时限包含前置读取、提交/恢复、回执轮询和新观测确认，默认 30 秒。成功回执后，CLI 要求比首次成功后观测更新、且 `stale=false` 的状态，才确认启动或停止效果。重启只能确认更新的 `RUNNING` 观测，不能证明重启过程；恢复的改配无法从旧回执重建原 GPU 规格，两者均可能返回 `verification.status=limited` 和 `effect_verified=false`。回执成功不证明机器已可 SSH 或应用已健康。
 
+### 删除本人开发机
+
+API 4.9.0 提供本人开发机删除。先用 `zenith api operations --output json` 核对安装包包含删除命令，并在 `zenith capabilities` 核对目标平台版本。删除会移除机器和系统盘。先确认系统盘上的文件已保存到要保留的共享存储，核对目标确属本人。下例先按平台实例 ID 读取目标并预览，再用专属的 `DELETE_INTENT` 确认这一次删除。
+
+```bash
+zenith instances get-by-id "$INSTANCE_ID" --output json
+zenith instances delete-by-id "$INSTANCE_ID" --dry-run --output json
+zenith instances delete-by-id "$INSTANCE_ID" --intent "$DELETE_INTENT" --yes --wait --output json
+```
+
+持有厂商及厂商实例 ID 时可用 `instances delete VENDOR PROVIDER_ID`。两种命令均需 `instances:delete`、`instances:read` 和 `operations:read`。以该目标明确出现 `DELETED` 观测作为删除确认。只有成功回执、列表中找不到或返回 404 时，删除结果仍待核实。超时或断线后，用原账号、参数和 intent 恢复。
+
+### 从 CPU 开发机申请 GPU 或提交训练
+
+本节适用于本机帮助已列出 `worker launch` 和 `job submit` 的版本。在已初始化的 CPU 开发机上运行 `zenith guide` 查看与本机 CLI 配套的中文指南。`worker launch --dry-run` 可从挂载目录预览临时 GPU，实际会话结束后 CLI 会回收机器和系统盘。选择项目时核对扣费顺序，平台默认先扣个人卡时，再用本人项目分配额和项目共享余额。如果本机 `worker launch --help` 列出 `--funding-mode`，可用 `--project "$PROJECT_ID" --funding-mode project` 限定为先用本人项目分配额、再用项目共享余额，预览和提交传入相同参数。
+
+需要退出终端后继续运行时，从项目盘工作目录使用 `job submit`。保存返回的提交 ID，用 `job status` 查询进度。用配置文件提交时，`job submit --body-file FILE --dry-run` 预览需要 `catalog:read`，正式提交需要 `jobs:create`、`operations:read` 和有效 operator 角色。
+
 ## 命令、范围与效果速查
 
 ### 原始 25 项的当前状态
@@ -182,9 +202,9 @@ zenith instances resize "$VENDOR" "$PROVIDER_ID" \
 
 `zenith operations wait` 复用回执读取，`zenith ssh connect` 复用 SSH 信息并启动本地 OpenSSH，均不增加一个 API operation。
 
-### Current personal API coverage
+### 当前个人 API 命令 {#current-personal-api-coverage}
 
-API **4.8.0** has **64 authenticated operations**, all implemented as CLI commands. The tables below retain withdrawn operations for migration context. Anonymous discovery is separate. Use `zenith api operations --output json` and leaf `--help` to inspect the installed build.
+API **4.9.0** 提供 **66** 项需要认证的操作，每项均有对应 CLI 命令。表中保留已撤出的操作供迁移时核对。在本机运行 `zenith api operations --output json` 查看所装版本，使用子命令的 `--help` 核对参数。
 
 | operationId                         | CLI 命令                            | Token 范围                                       | 效果                                                                                  |
 | ----------------------------------- | ----------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------- |
@@ -201,6 +221,8 @@ API **4.8.0** has **64 authenticated operations**, all implemented as CLI comman
 | `renameDatasetFile`                 | `zenith datasets rename`            | `datasets:write`                                 | Implemented; operates within the authorized dataset.                                  |
 | `deleteDatasetFile`                 | `zenith datasets delete`            | `datasets:write`                                 | Implemented; operates within the authorized dataset.                                  |
 | `createDevMachine`                  | `zenith instances create`           | `instances:create`                               | Implemented; Uses the published personal API permissions and exact resource identity. |
+| `deleteDevMachine`                  | `zenith instances delete`            | `instances:delete` + `instances:read` + `operations:read` | 按厂商和厂商实例 ID 删除本人开发机及系统盘。 |
+| `deleteDevMachineById`              | `zenith instances delete-by-id`      | `instances:delete` + `instances:read` + `operations:read` | 按平台实例 ID 删除本人开发机及系统盘。 |
 | `createTrainingJob`                 | `zenith jobs create`                | `jobs:create`                                    | Implemented; Uses the published personal API permissions and exact resource identity. |
 | `listTrainingJobs`                  | `zenith jobs list`                  | `jobs:read`                                      | Implemented; Uses the published personal API permissions and exact resource identity. |
 | `getTrainingJob`                    | `zenith jobs get`                   | `jobs:read`                                      | Implemented; Uses the published personal API permissions and exact resource identity. |
@@ -233,7 +255,7 @@ API **4.8.0** has **64 authenticated operations**, all implemented as CLI comman
 
 ### 单独的匿名文档发现
 
-`capabilities` 始终需要有效个人 Token。匿名发现仅指 OpenAPI 文档和站点维护状态，不计入上述 64 项：
+`capabilities` 需要有效身份。OpenAPI 文档和站点维护状态支持匿名发现。
 
 ```bash
 zenith api schema --output json
@@ -295,16 +317,7 @@ zenith operations wait "$OPERATION_ID" --timeout-ms 120000 --output json
 
 确认操作已处于 `SUCCEEDED` 或 `FAILED` 且无需恢复后，才可以 `operations forget --intent NAME` 清理本地记录。清理不会删除远端资源，但再次使用同名 intent 会生成新键，可能再次执行。取消任务同样需要新的专用 intent，并且只允许取消本人任务。
 
-## Current scope
-
-All 64 authenticated operations in API 4.8.0 have CLI commands. Original instance, SSH and job
-commands use vendor/provider coordinates; their `*-by-id` variants use exact Platform ledger IDs.
-Creation, dataset files, storage preferences, bucket mounts and training diagnostics are supported.
-The operation inventory is verified against executable tests for every command.
-
-Instance deletion, arbitrary host files and migrations, administration, token management,
-browser terminals, raw vendor APIs and console-only mount changes remain outside the personal API.
-Do not construct private routes to bypass these boundaries.
+## 相关文档 {#current-scope}
 
 完整命令表、权限范围、退出码和契约细节见[个人 API 与 AI 接入](/reference/personal-api)；安装、归档内容、回滚和 Skills 主机路径见仓库的 [CLI 安装说明](https://github.com/bjzgcai/Zenith/blob/main/cli/INSTALL.md) 和 [Skills 安装说明](https://github.com/bjzgcai/Zenith/blob/main/skills/INSTALL.md)。
 
