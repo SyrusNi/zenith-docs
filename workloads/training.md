@@ -5,6 +5,8 @@ description: 通过组织算力规格新建、查看和管理自己的训练任�
 
 # 训练任务
 
+需要跨多次训练比较参数和曲线时，先在镜像中接入[实验产物（Beta）](/workloads/experiment-artifacts)。记录在独立的实验 project 中查看；已有日志不会自动生成曲线，实验上报状态与训练任务状态分别判断。
+
 ::: tip 新用户请先阅读快速开始和最佳实践
 如果你是第一次提交训练任务，建议先阅读[训练任务快速开始](/workloads/training-quick-start)，了解从零准备数据、选择镜像、填写启动命令并提交任务的完整流程。日常使用和优化可参考[训练任务最佳实践](/workloads/training-best-practices)。
 :::

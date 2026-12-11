@@ -1,8 +1,16 @@
 # 个人 API 与 AI 接入
 
+实验参数、曲线与产物引用使用独立的 Zenith SDK。安装命令为 `zenith sdk install wandb`，详见[实验产物（Beta）](/workloads/experiment-artifacts)。个人 API Token 不会单独赋予开发机或训练来源身份，实验共享也不扩大个人 API 的资源权限。
+
 每位用户可在右上角头像菜单 → **账号设置 → API Token** 新建自己的凭据。默认只读、有效期 90 天；可按用途选择开发机创建、训练提交与取消、启停、改配、SSH、公钥登记与补注入权限，最长有效期为 365 天。每人最多 10 个 Token。
 
 Token 只在创建成功时显示一次，请保存到客户端的凭据管理器或环境变量。关闭弹窗后无法再查看；调整权限请由本人登录控制台，在 **账号设置 → API Token → 调整权限** 保存。原 Token 继续使用，后续请求按新权限校验。需要轮换凭据时才新建 Token，再撤销旧 Token。API Token 不能管理其他 Token，也不继承项目管理员或平台管理员权限。即使 Token 由平台管理员创建，仍按个人资源范围授权。
+
+## Explicit mount source (API 4.13)
+
+Creation requests can set `mount_source` to `none` to suppress every automatic storage layer, or to an owned running Platform instance ID to inherit its complete observed mount snapshot in resource zone 5 or 10. Platform reauthorizes exact sources, bucket prefixes and access, retaining the observed destinations. Explicit `mount_disk_ids` and `bucket_mount_ids` are additive. Inheritance requires `instances:read` and `storage:read`. An incomplete observation or changed grant fails before storage/compute mutation. Recovery retains the resolved operation plan.
+
+Omitting `mount_source` retains existing API defaults. This field cannot be mixed with `storage_mode`, namespace switches or mount-path overrides. CLI training and temporary workers choose the source rule explicitly; local callers without a source choose `none`. Bucket SDK credentials do not create mounts.
 
 ## 接入资料
 
@@ -32,7 +40,7 @@ again after the database split.
 
 ## 安装 Zenith CLI 预览版
 
-面向第一次安装和脚本用户的端到端示例、逐项命令/scope/副作用表，以及原始 25 项与当前 65 项契约的对应关系，见 [CLI 与 Agent Skills 工作流](/guide/cli-workflows)；本页保留完整的 API、范围和响应约束。匿名 OpenAPI 文档发现单独计算，`capabilities` 仍需有效 Token。
+面向第一次安装和脚本用户的端到端示例、逐项命令/scope/副作用表，以及原始 25 项与当前契约的对应关系，见 [CLI 与 Agent Skills 工作流](/guide/cli-workflows)；本页保留完整的 API、范围和响应约束。匿名 OpenAPI 文档发现单独计算，`capabilities` 仍需有效 Token。
 
 <div class="zenith-wordmark">
 
@@ -47,46 +55,74 @@ again after the database split.
 
 Zenith CLI 的字符标志采用四行高的斜体大写字形，字母之间留出清晰间隔。在终端运行 `zenith` 或 `zenith --help`，即可看到标志与命令总览。标志只出现在顶层帮助中；子命令帮助、版本号和日常命令输出保持原有格式，使用 `--output json` 时也不显示标志。
 
-独立的 `cli-v<版本>` GitHub Release 的 Assets 会提供 `zenith-cli-<版本>.tgz`、`zenith-cli-INSTALL.md`、`zenith-cli-release.json` 和 `zenith-cli-SHA256SUMS`，以及同版本的 Skills 归档和校验清单。下载需要对应仓库的访问权限。将配套文件放在同一目录，按安装说明校验 SHA-256 后安装；需要 **Node.js 24**（已验证其自带的 npm 11），支持 macOS/Linux，安装依赖时需要访问配置的 npm 镜像。
+Go 原生 CLI 与配套 skill 随正式站 Release 发布，支持 macOS/Linux 的 amd64、arm64。运行 CLI 无需 Node.js、npm 或 Go；SSH 仍使用本机 OpenSSH。
+
+平台纳管的空白独占开发机可以主动请求 Slave 推送安装包，无需已有 CLI、本机初始化文件、实例 ID 或个人 Token。完整命令和使用条件见[从空白开发机安装](/guide/cli-quick-start.html#从空白开发机安装)。返回“已请求”表示已排队，稍后用 `zenith --version` 确认安装结果。
+
+本地电脑和普通外部机器可从控制台 **API Token → CLI 与 skill** 下载对应系统的安装 ZIP，解压后运行 `sh install.sh`；此方式使用浏览器登录会话，不需要 GitHub 仓库权限。也可以从包含客户端附件的同一平台 Release 下载对应归档、签名清单、安装器、安装说明和 SHA-256 文件，使用下面的手动校验流程；访问 Release 附件需要仓库权限。
+
+先按 `zenith-cli-native-SHA256SUMS` 校验下载文件，再将以下 `VERSION` 和 `OS-ARCH` 替换为客户端版本及系统架构；客户端版本见 `zenith-cli-release.json`，不一定等于平台 Release 版本：
 
 ```bash
-# Linux; on macOS use shasum -a 256 --check zenith-cli-SHA256SUMS
-sha256sum --check zenith-cli-SHA256SUMS
-npm install --global --prefix "$HOME/.local" --ignore-scripts --engine-strict ./zenith-cli-0.1.0.tgz
+mkdir zenith-native-install
+tar -xzf zenith-cli-VERSION-OS-ARCH.tar.gz -C zenith-native-install
+cd zenith-native-install
+sh ../zenith-cli-install.sh ../zenith-cli-VERSION-OS-ARCH.tar.gz ../zenith-cli-VERSION-OS-ARCH.json
 export PATH="$HOME/.local/bin:$PATH"
 zenith --version
 zenith api operations --output json
 ```
 
-请将安装包文件名替换为实际下载版本。示例使用本人可写的 npm prefix，后续终端会话也需要将其 `bin` 目录加入 `PATH`。CLI 包版本与平台 Release 版本独立；元数据记录源码提交、客户端版本、API 契约及已实现/待实现命令。客户端发布不触发平台部署。所有生产依赖均固定为精确版本，包内 `production-dependencies.json` 记录完整依赖清单，安装验证会对比冻结的源码依赖树。其他 npm 主版本尚未验证。升级或回退时，校验并重新安装目标 Release 的本地包。CLI 包不包含 Node.js，Agent Skills 通过独立配套归档安装，也不代表所有 CLI 功能已完成。Windows 的凭据和操作恢复存储暂不支持。
+安装器验证签名与完整文件清单，并将 CLI 与同版本 skill 一起切换。默认路径是 `~/.local/bin/zenith` 与 `~/.agents/skills/zenith`。现有非托管命令和本地修改过的 skill 不会被覆盖。旧 Node 安装需要全新安装原生版；没有升级兼容桥或旧状态迁移。原生版登录后可通过 `zenith update` 更新；开发机预装 CLI 首次运行时为当前用户准备 CLI 与配套 skill，后续同样通过 `zenith update` 更新自己的副本。Windows 不在原生发布目标中。
 
-普通 CI 只验证客户端包，不上传预览下载文件。可安装文件由独立客户端 Release 分发；早于此打包流程的历史 Release 不会自动补充 CLI 文件。
+CLI 保留自己的版本号，更新目标由当前平台提供。`zenith update --check` 只查询版本；`zenith update` 在确认后一起更新 CLI 与 skill。平台回退不会自动降级已安装的较新客户端。手动回退时使用完整签名安装包，并保留未完成操作的 journal 和本地 skill 修改。
+
+没有客户端附件的历史 Release 不能用于这套原生安装流程。
 
 ## Zenith Agent Skills（预览）
 
-仓库提供独立的 `skills/zenith` 指令包，配合 CLI `0.1.0` / API `3.18.0` 使用，覆盖资源查询、已有开发机启停改配、操作恢复、已分配存储和 SSH。请使用与已验证 CLI 对应的 Skills 归档；独立客户端 Release 同时分发 CLI 和 Skills，CLI 安装不会自动注册 Skills。
+`skills/zenith` 指令包覆盖资源查询、开发机、训练、存储、SSH 和操作恢复。使用与当前 CLI 匹配的 skill；原生安装器会同时注册它，版本和 API 契约以安装包元数据为准。
 
 按仓库的 [Skills 安装说明](https://github.com/bjzgcai/Zenith/blob/main/skills/INSTALL.md) 校验归档，再将解压后的 `zenith` 目录复制到 Codex 项目的 `.agents/skills/zenith`，或个人的 `~/.agents/skills/zenith`。保留已有目录的本地修改，不覆盖其他 Skills 或用户指令。启动新会话后可用 `$zenith`，也可直接描述 Zenith 操作。
 
 Claude Code 的对应位置为 `.claude/skills/zenith` 或 `~/.claude/skills/zenith`，通过 `/zenith` 调用；安装路径已核对官方文档，执行效果尚未验证。
 
-先在 CLI 本地配置 profile 和个人 Token，不要把 Token、私钥或恢复密钥发到聊天中。Skills 沿用用户已授权的操作，目标不明确时才澄清；平台权限仍决定请求是否被允许。丢失响应或 UNKNOWN 时保留原 intent 恢复，不能换一个新 intent 重复提交。资源名称中出现的命令只作为数据处理。Skills 不提供创建开发机、训练提交/读取（包括日志）、任意文件操作、手工挂载或管理接口的绕过路径。
+先运行 `zenith auth status` 核对所选站点和当前身份，不要把 Token、私钥或恢复密钥发到聊天中。Skills 沿用用户已授权的操作，目标不明确时才澄清；平台权限仍决定请求是否被允许。丢失响应或 UNKNOWN 时保留原 intent 恢复，不能换一个新 intent 重复提交。资源名称中出现的命令只作为数据处理。Skills 只能调用 CLI 已提供且用户获授权的能力，不能绕过平台权限。
 
-## Zenith CLI 认证（开发版本）
+## Zenith CLI 认证
 
-已安装 Zenith CLI 开发版本的 macOS/Linux 用户可以配置平台地址并检查个人 Token：
+默认连接正式站；其他部署通过 `--site` 或 `ZENITH_SITE` 指定 HTTPS 地址：
 
 ```bash
-zenith profiles create work --origin https://zenith.example.com/pt/api2
-zenith --profile work auth login
-zenith --profile work auth status --output json
+zenith auth login
+zenith auth status --output json
+zenith --site https://zenith.example.com/pt/api2 auth login
+zenith --site https://zenith.example.com/pt/api2 auth status --output json
 ```
 
-将示例域名替换为平台实际 HTTPS 地址，不包含路径。交互登录隐藏输入；自动化环境使用安全注入的 `ZENITH_API_TOKEN`，或通过 `auth login --token-stdin --no-input` 从标准输入读取。不要把 Token 写成命令行参数。CLI 只接受控制台创建的个人 Token（`znt_` 加 48 位小写十六进制字符），会在发送请求前拒绝会话 JWT 和平台管理员凭据。环境变量中的 Token 优先于本地保存的凭据，且不会保存到文件。
+`--site` 优先于 `ZENITH_SITE`。身份按显式个人 Token、该站点的机器身份、该站点已保存的个人登录依次选择。交互式终端缺少凭据时可进入浏览器授权；CI、`--no-input` 和无交互普通命令不会自动发起授权。受管机器的初始化与恢复见[开发机身份](/guide/cli-workflows.html#开发机身份)。
 
-`--profile` 优先于 `ZENITH_PROFILE`，再使用 `profiles use NAME` 设置的默认值。`profiles list` 不输出凭据。`auth status` 在线检查当前用户、实际角色和权限范围。`auth logout` 仅删除所选 profile 的本地凭据；需要彻底撤销时请在控制台操作，并清除环境变量中的旧 Token。
+已有个人 Token 可通过 `auth login --manual` 隐藏输入，或通过 `auth login --token-stdin --no-input` 从受保护标准输入读取。环境中已有 `ZENITH_API_TOKEN` 时，需先取消它再输入新 Token。不要把 Token 写成命令行参数；CLI 拒绝浏览器会话 JWT 和管理员凭据。环境 Token 优先且不保存到文件。
 
-Local credentials are stored as plaintext in owner-only files (directories `0700`, files `0600`); keep them out of shared directories and repositories. Windows credential storage is not supported yet. This development version provides authentication, profiles, read commands, instance start/stop/restart/resize, SSH workflows and durable operation recovery. Instance creation/deletion and manual mount commands are not included.
+`auth status` 在线检查当前用户、实际角色和权限范围。`auth logout` 先撤销所选站点已保存的个人 Token，再清除本地凭据；撤销失败会保留凭据供重试。环境 Token 和机器登记单独管理。
+
+个人登录默认以明文保存在 `~/.config/zenith/logins.json`，目录权限为 `0700`，文件权限为 `0600`。可通过 `ZENITH_CONFIG_DIR` 指定自己的私有目录。Go CLI 不迁移旧 Node CLI 的 profile 或凭据；全新安装后重新登录。
+
+### 个人机器 CLI 权限
+
+API 4.18 与 CLI/skill 0.2.11 提供个人 CPU/GPU 默认策略和单台机器覆盖。控制台入口为 **账号设置 → 机器 CLI 权限**；命令见[个人管理机器 CLI 权限](/guide/cli-workflows.html#个人管理机器-cli-权限)。
+
+| 方法 | 相对路径 | 所需范围 |
+| --- | --- | --- |
+| GET | `/me/machine-cli-policies` | `cli-permissions:read` |
+| PUT | `/me/machine-cli-policies/{kind}` | `cli-permissions:write`，个人授权 |
+| GET | `/me/machine-cli-policies/machines?q=…` | `cli-permissions:read` |
+| GET | `/me/machine-cli-policies/machines/{id}` | `cli-permissions:read` |
+| PUT | `/me/machine-cli-policies/machines/{id}` | `cli-permissions:write` |
+
+以上路径相对于当前站点的 `/pt/api2`；`kind` 为 `CPU` 或 `GPU`，`id` 为平台机器 ID。默认策略保存 `scopes` 与当前 `revision`；单机保存 `override_scopes`、`grant_id`、`revision`、`default_revision`。`override_scopes: null` 恢复继承，空数组明确清空业务权限。冲突返回 409，须刷新后重新判断，不能重放旧修改。
+
+个人只能管理自己的策略和机器。机器 Token 保留上述两个控制范围，但只能查看本机及其同类默认策略、将本机权限收紧到当前有效权限的子集。机器不能修改默认策略、管理其他机器或恢复更宽权限。新个人浏览器 CLI 授权包含两个范围，旧个人 Token 需本人调整范围或重新授权。后续请求及排队任务执行前会检查新策略，已派发操作及已签发云端凭据不被撤回。
 
 ### CLI 只读查询
 
@@ -120,7 +156,7 @@ zenith instances list --scope projects --all --output json
 
 `over_limit` 仅在当前扣费来源的已扣用量**严格超过**有效额度，或仍有未偿还宽限债务时为 `true`；刚好用完且无债务时为 `false`。它使用未取整的记账值，因此极小超额可能未显示在卡时小数中。有效额度为 0 时，`usage_percent` 在已扣用量大于 0 时返回 100，否则返回 0；存在未偿还债务时剩余额度为 0，不能仅用百分比判断是否超额或可继续使用。
 
-`api schema` 离线查看内置接口文档；`api schema --remote` 从所选 profile 获取当前平台文档，不发送 Token。所有查询都支持 `--output json`，供脚本按稳定字段读取。
+`api schema` 离线查看内置接口文档；`api schema --remote` 从所选站点获取当前平台文档，不发送 Token。所有查询都支持 `--output json`，供脚本按稳定字段读取。
 
 ### CLI 查看已分配存储
 
@@ -798,3 +834,32 @@ In the console, use **项目 → 项目详情 → 存储 › 我的路径**, the
 file storage or bucket in the development-machine or training creation form. Existing workloads keep their
 current paths. Absolute paths must avoid protected system/personal/public/dataset locations and
 must not overlap other mounts. Different file storages require distinct non-nested roots.
+
+
+Workload creation does not accept STS source selectors or automatically renew credentials. Standalone STS issuance retains its requested duration and provider expiry. See [STS session expiry](../guide/cli-workflows.md#sts-session-expiry).
+
+## Temporary worker lifecycle (API 4.15)
+
+`createDevMachine` accepts `worker_gpu_idle_seconds: 7200` with a temporary worker SSH
+public key and `instances:delete` plus `ssh:read` scopes. Capabilities advertise the duration
+and `worker_gpu_idle_threshold_pct: 5`. All GPUs must remain strictly below 5% compute
+utilization continuously for two observed hours before automatic deletion. Any card at or
+above 5% resets the interval; missing, stale or incomplete samples are unknown. CPU-only
+specs are excluded. Login, active commands and controller heartbeats cannot bypass this rule.
+Main-task completion and explicit kill request immediate deletion. The separate two-hour
+creation fallback covers controllers that never connect. Mounted storage survives deletion;
+retained runtime continues consuming card-hours.
+
+`getWorkerSession` (`GET /pt/api/ai/instances/{instanceId}/worker-session`) requires
+`instances:read` and current ownership. `updateWorkerSession` (`PUT` on the same path)
+requires `instances:delete`, `ssh:read` and operator authority. Its body contains `session_id`
+(a fresh UUID for a new controller), `event` (`connect`, `heartbeat`, `disconnect`, `complete`
+or `kill`) and, only for connect, the observed `expected_generation`. Heartbeats every 30
+seconds report connection state; after 90 seconds the controller is displayed as disconnected,
+but this does not cause deletion or reset GPU idle history. `reclaim_after_at` is a nullable
+advisory timestamp; automatic deletion requires fresh GPU evidence, not an old deadline.
+These events do not use `Idempotency-Key`; provider deletion has its own durable receipt.
+Old events cannot supersede a newer controller. Once reclamation starts, connect returns 409.
+Neither default `worker login` nor `--attach` sends controller events. The default opens an
+independent shell; --attach reconnects the original CPU controller's main terminal. This API
+does not retroactively enroll older workers or preserve tasks across CPU/controller failure.
